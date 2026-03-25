@@ -1,0 +1,300 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  avatarUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships Membership[]
+}
+
+model Workspace {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  plan      String   @default("starter")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships       Membership[]
+  emailConnections  EmailConnection[]
+  invoices          InvoiceRecord[]
+  contracts         ContractRecord[]
+  contacts          ContactProfile[]
+  companies         CompanyProfile[]
+  triageResults     TriageResult[]
+  alerts            Alert[]
+  auditLogs         AuditLog[]
+  integrations      Integration[]
+  notificationRules NotificationRule[]
+}
+
+model Membership {
+  id          String    @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        String    @default("member")
+  createdAt   DateTime  @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+}
+
+model EmailConnection {
+  id          String    @id @default(cuid())
+  workspaceId String
+  provider    String
+  email       String
+  status      String    @default("active")
+  lastSyncAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  threads   EmailThread[]
+}
+
+model EmailThread {
+  id               String   @id @default(cuid())
+  connectionId     String
+  externalThreadId String
+  subject          String
+  participants     String
+  lastMessageAt    DateTime
+  messageCount     Int      @default(1)
+  snippet          String?
+  createdAt        DateTime @default(now())
+
+  connection    EmailConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  messages      EmailMessage[]
+  invoices      InvoiceRecord[]
+  contracts     ContractRecord[]
+  triageResults TriageResult[]
+}
+
+model EmailMessage {
+  id         String   @id @default(cuid())
+  threadId   String
+  externalId String
+  fromEmail  String
+  fromName   String?
+  toEmails   String
+  subject    String
+  bodyText   String?
+  receivedAt DateTime
+  createdAt  DateTime @default(now())
+
+  thread      EmailThread  @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  attachments Attachment[]
+}
+
+model Attachment {
+  id        String   @id @default(cuid())
+  messageId String
+  filename  String
+  mimeType  String
+  size      Int
+  createdAt DateTime @default(now())
+
+  message EmailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+}
+
+model InvoiceRecord {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  threadId        String?
+  vendor          String
+  invoiceNumber   String?
+  amount          Float
+  currency        String    @default("USD")
+  dueDate         DateTime?
+  issueDate       DateTime?
+  status          String    @default("upcoming")
+  confidenceScore Float     @default(0.9)
+  evidenceText    String?
+  extractedAt     DateTime  @default(now())
+  reviewedAt      DateTime?
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  thread    EmailThread? @relation(fields: [threadId], references: [id])
+}
+
+model ContractRecord {
+  id                   String    @id @default(cuid())
+  workspaceId          String
+  threadId             String?
+  vendor               String
+  service              String
+  amount               Float
+  currency             String    @default("USD")
+  billingCycle         String
+  renewalDate          DateTime?
+  cancellationDeadline DateTime?
+  startDate            DateTime?
+  status               String    @default("active")
+  ownerName            String?
+  confidenceScore      Float     @default(0.85)
+  evidenceText         String?
+  notes                String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  thread        EmailThread?   @relation(fields: [threadId], references: [id])
+  renewalAlerts RenewalAlert[]
+}
+
+model RenewalAlert {
+  id         String         @id @default(cuid())
+  contractId String
+  alertDate  DateTime
+  sent       Boolean        @default(false)
+  sentAt     DateTime?
+  createdAt  DateTime       @default(now())
+
+  contract ContractRecord @relation(fields: [contractId], references: [id], onDelete: Cascade)
+}
+
+model ContactProfile {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  email            String
+  name             String?
+  company          String?
+  title            String?
+  sentiment        String?
+  importance       String    @default("normal")
+  riskLevel        String    @default("low")
+  lastInteraction  DateTime?
+  interactionCount Int       @default(0)
+  openLoops        String?
+  commitments      String?
+  toneGuide        String?
+  summary          String?
+  tags             String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  memoryEntries MemoryEntry[]
+
+  @@unique([workspaceId, email])
+}
+
+model CompanyProfile {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  name            String
+  domain          String?
+  industry        String?
+  sentiment       String?
+  importance      String    @default("normal")
+  riskLevel       String    @default("low")
+  totalSpend      Float     @default(0)
+  lastInteraction DateTime?
+  summary         String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model MemoryEntry {
+  id        String   @id @default(cuid())
+  contactId String
+  type      String
+  content   String
+  emailId   String?
+  createdAt DateTime @default(now())
+
+  contact ContactProfile @relation(fields: [contactId], references: [id], onDelete: Cascade)
+}
+
+model TriageResult {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  threadId        String
+  priority        String
+  redFlags        String?
+  suggestedAction String?
+  draftReply      String?
+  followUpDate    DateTime?
+  status          String    @default("pending")
+  confidenceScore Float     @default(0.8)
+  reviewedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  thread    EmailThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+}
+
+model Alert {
+  id          String    @id @default(cuid())
+  workspaceId String
+  type        String
+  title       String
+  body        String?
+  severity    String    @default("info")
+  read        Boolean   @default(false)
+  dismissed   Boolean   @default(false)
+  entityType  String?
+  entityId    String?
+  dueDate     DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model Integration {
+  id          String   @id @default(cuid())
+  workspaceId String
+  type        String
+  status      String   @default("disconnected")
+  config      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, type])
+}
+
+model NotificationRule {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  trigger     String
+  conditions  String?
+  actions     String
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      String?
+  action      String
+  entityType  String?
+  entityId    String?
+  metadata    String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+}
